@@ -1,0 +1,34 @@
+name: bot-hosting-keepalive
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * *"
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install seleniumbase requests
+      - run: python app_5accounts_5node.py
+        env:
+          EMAIL_1: ${{ secrets.EMAIL_1 }}
+          PASSWORD_1: ${{ secrets.PASSWORD_1 }}
+          NODE_LINK_1: ${{ secrets.NODE_LINK_1 }}
+          EMAIL_2: ${{ secrets.EMAIL_2 }}
+          PASSWORD_2: ${{ secrets.PASSWORD_2 }}
+          NODE_LINK_2: ${{ secrets.NODE_LINK_2 }}
+          EMAIL_3: ${{ secrets.EMAIL_3 }}
+          PASSWORD_3: ${{ secrets.PASSWORD_3 }}
+          NODE_LINK_3: ${{ secrets.NODE_LINK_3 }}
+          EMAIL_4: ${{ secrets.EMAIL_4 }}
+          PASSWORD_4: ${{ secrets.PASSWORD_4 }}
+          NODE_LINK_4: ${{ secrets.NODE_LINK_4 }}
+          EMAIL_5: ${{ secrets.EMAIL_5 }}
+          PASSWORD_5: ${{ secrets.PASSWORD_5 }}
+          NODE_LINK_5: ${{ secrets.NODE_LINK_5 }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          HEADLESS: "true"
