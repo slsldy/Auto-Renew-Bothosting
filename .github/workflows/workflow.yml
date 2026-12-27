@@ -3,15 +3,19 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 2 * * *"
+concurrency:
+  group: bot-hosting-keepalive
+  cancel-in-progress: false
 jobs:
   keepalive:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install seleniumbase requests
+      - run: pip install seleniumbase "requests[socks]"
       - run: python app_5accounts_5node.py
         env:
           EMAIL_1: ${{ secrets.EMAIL_1 }}
