@@ -387,7 +387,7 @@ def _click_turnstile(sb, locate_timeout=10) -> bool:
         return False
 
 def click_turnstile(sb) -> bool:
-    for name in ("uc_gui_click_captcha", "uc_gui_handle_captcha"):
+    for name in ("solve_captcha", "uc_gui_click_captcha", "uc_gui_handle_captcha"):
         fn = getattr(sb, name, None)
         if fn:
             try:
@@ -546,7 +546,7 @@ def run_one(proxy_server=''):
             try:
                 print(f"🌐 访问 {BASE_URL}/login")
                 try:
-                    sb.uc_open_with_reconnect(f"{BASE_URL}/login", reconnect_time=4)
+                    sb.activate_cdp_mode(f"{BASE_URL}/login")
                 except Exception:
                     sb.open(f"{BASE_URL}/login")
                 sb.wait_for_ready_state_complete()
