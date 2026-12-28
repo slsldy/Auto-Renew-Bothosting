@@ -49,14 +49,15 @@ def load_accounts():
 
 # ---------- vmess/vless/trojan/ss 节点链接 -> 本地 socks5 (xray) ----------
 def _ensure_xray():
-    exe = os.path.join(os.getcwd(), "xray")
+    exe = os.path.join(os.getcwd(), "xray.exe" if os.name == "nt" else "xray")
     if os.path.exists(exe):
         return exe
-    url = "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip"
+    pkg = "Xray-windows-64.zip" if os.name == "nt" else "Xray-linux-64.zip"
+    url = f"https://github.com/XTLS/Xray-core/releases/download/v26.11.9/{pkg}"
     print("⬇️ 下载 xray 内核...")
     r = requests.get(url, timeout=120); r.raise_for_status(); data = r.content
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        member = next((m for m in z.namelist() if os.path.basename(m)=="xray"), None)
+        member = next((m for m in z.namelist() if os.path.basename(m) in ("xray","xray.exe")), None)
         if not member: raise RuntimeError("xray 压缩包里没有 xray 程序")
         with z.open(member) as src, open(exe,"wb") as dst: dst.write(src.read())
     os.chmod(exe, 0o755)
@@ -387,19 +388,6 @@ def _click_turnstile(sb, locate_timeout=10) -> bool:
         return False
 
 def click_turnstile(sb) -> bool:
-    for name in ("solve_captcha", "uc_gui_click_captcha", "uc_gui_handle_captcha"):
-        fn = getattr(sb, name, None)
-        if fn:
-            try:
-                print(f"🖱️ 官方方法 {name} 点击 Turnstile")
-                fn(); time.sleep(4)
-                if turnstile_token(sb): return True
-                if not js(sb, TURNSTILE_EXISTS_JS, False):
-                    print("✅ Turnstile 组件已消失, 按已通过处理, 提交后以账单页为准")
-                    return True
-                break
-            except Exception as e:
-                print(f"⚠️ {name} 失败: {type(e).__name__}: {str(e)[:120]}")
     if _click_turnstile(sb):
         return True
     coords = js(sb, TS_COORDS_JS)
@@ -522,7 +510,7 @@ def run_one(proxy_server=''):
     IS_PROXY = bool(PROXY_SERVER)
     HEADLESS = os.environ.get("HEADLESS", "false").lower() == "true" 
 
-    sb_kwargs = {"uc": True, "test": True, "incognito": True, "xvfb": True, "locale_code": "en-US"}
+    sb_kwargs = {"uc": True, "headless": HEADLESS, "locale_code": "en-US"}
 
     if IS_PROXY:
         print(f"🔗 挂载代理: {PROXY_SERVER}")
@@ -545,10 +533,7 @@ def run_one(proxy_server=''):
             print("🚀 启动浏览器...")
             try:
                 print(f"🌐 访问 {BASE_URL}/login")
-                try:
-                    sb.activate_cdp_mode(f"{BASE_URL}/login")
-                except Exception:
-                    sb.open(f"{BASE_URL}/login")
+                sb.open(f"{BASE_URL}/login")
                 sb.wait_for_ready_state_complete()
                 sb.sleep(3)
                 sb.click('button[type="submit"]') # 点击 Continue with email 按钮
