@@ -9,14 +9,15 @@ concurrency:
 jobs:
   keepalive:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xdotool
       - run: pip install seleniumbase "requests[socks]"
-      - run: python app_5accounts_5node.py
+      - run: xvfb-run -a -s "-screen 0 1920x1080x24" python app_5accounts_5node.py
         env:
           EMAIL_1: ${{ secrets.EMAIL_1 }}
           PASSWORD_1: ${{ secrets.PASSWORD_1 }}
@@ -35,4 +36,4 @@ jobs:
           NODE_LINK_5: ${{ secrets.NODE_LINK_5 }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          HEADLESS: "true"
+          HEADLESS: "false"
