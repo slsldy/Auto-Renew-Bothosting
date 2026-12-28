@@ -387,13 +387,17 @@ def _click_turnstile(sb, locate_timeout=10) -> bool:
         return False
 
 def click_turnstile(sb) -> bool:
-    for name in ("solve_captcha", "uc_gui_click_captcha", "uc_gui_handle_captcha"):
+    for name in ("uc_gui_click_captcha", "uc_gui_handle_captcha"):
         fn = getattr(sb, name, None)
         if fn:
             try:
                 print(f"🖱️ 官方方法 {name} 点击 Turnstile")
                 fn(); time.sleep(4)
                 if turnstile_token(sb): return True
+                if not js(sb, TURNSTILE_EXISTS_JS, False):
+                    print("✅ Turnstile 组件已消失, 按已通过处理, 提交后以账单页为准")
+                    return True
+                break
             except Exception as e:
                 print(f"⚠️ {name} 失败: {type(e).__name__}: {str(e)[:120]}")
     if _click_turnstile(sb):
@@ -432,6 +436,9 @@ def solve_turnstile(sb, timeout=90, tag="Turnstile", first_wait=8) -> bool:
             clicks += 1
             print(f"🖱️ 第 {clicks} 次点击 Turnstile 验证框...")
             click_turnstile(sb)
+            if turnstile_token(sb) or not js(sb, TURNSTILE_EXISTS_JS, False):
+                print(f"✅ {tag}已通过(组件消失或已获取 token)")
+                return True
             next_click = time.time() + 10 + random.uniform(0, 3)
         time.sleep(2)
     ok = bool(turnstile_token(sb))
