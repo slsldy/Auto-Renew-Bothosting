@@ -14,6 +14,11 @@ BASE_URL = "https://bot-hosting.net"
 
 # 多账号: 返回 (序号, 邮箱, 密码)。序号必须保留, 这样 EMAIL_3 永远配 NODE_LINK_3,
 # 中间某个账号没填也不会让后面的账号错位去用别人的节点。
+def mask_email(e):
+    if "@" in e:
+        n,d=e.split("@",1); return (n[:2]+"****"+n[-2:] if len(n)>4 else n[:1]+"****")+"@"+d
+    return "****"
+
 def load_accounts():
     raw = os.environ.get("ACCOUNTS", "").strip()
     accounts = []
@@ -49,9 +54,11 @@ def _ensure_xray():
         return exe
     url = "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip"
     print("⬇️ 下载 xray 内核...")
-    data = requests.get(url, timeout=120).content
+    r = requests.get(url, timeout=120); r.raise_for_status(); data = r.content
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        z.extractall(os.getcwd())
+        member = next((m for m in z.namelist() if os.path.basename(m)=="xray"), None)
+        if not member: raise RuntimeError("xray 压缩包里没有 xray 程序")
+        with z.open(member) as src, open(exe,"wb") as dst: dst.write(src.read())
     os.chmod(exe, 0o755)
     return exe
 
@@ -512,7 +519,8 @@ def run_one(proxy_server=''):
             ip = get_current_ip(PROXY_SERVER if IS_PROXY else "")
             print(f"📍 当前出口IP: {ip}")
         except Exception as e:
-            print(f"⚠️ 获取出口 IP 失败: {e}")
+            print(f"❌ 获取出口 IP 失败, 代理不通, 这个账号判失败: {e}")
+            return False
 
         login_ok = False
 
@@ -541,7 +549,10 @@ def run_one(proxy_server=''):
                             sb.sleep(4)
                         except Exception as e:
                             print(f"⚠️ 兜底点击失败: {e}")
-                        # sb.save_screenshot("turnstile_failed.png")
+                        if not turnstile_token(sb):
+                            print("❌ Turnstile 没通过, 不提交登录")
+                            send_telegram_message(format_notification("❌ 登录失败", error="Turnstile 验证未通过"))
+                            return False
                 else:
                     print("ℹ️ 未检测到 Turnstile")
                 sb.sleep(1)
@@ -566,7 +577,7 @@ def run_one(proxy_server=''):
 
         if not login_ok:
             send_telegram_message(format_notification("❌ 登录失败", error="Password 登录失败"))
-            return
+            return False
 
         # 提取当前到期日期
         sb.sleep(3)
@@ -616,7 +627,7 @@ def run_one(proxy_server=''):
             except Exception as e:
                 print(f"❌ 点击外部按钮失败: {e}")
                 send_telegram_message(format_notification("❌ 续期失败", error="点击外部续期按钮出错"))
-                return
+                return False
 
             # 处理弹窗中的 Turnstile
             turnstile_passed = True  # 未检测到 Turnstile 时视为无需验证
@@ -637,7 +648,7 @@ def run_one(proxy_server=''):
             if not turnstile_passed:
                 print("❌ Turnstile 验证最终未通过，脚本退出")
                 send_telegram_message(format_notification("❌ 续期失败", error="Turnstile 验证未通过"))
-                return
+                return False
 
             # 点击续期按钮
             print("⏳ 等待续期按钮可用并点击...")
@@ -652,6 +663,9 @@ def run_one(proxy_server=''):
             except Exception as e:
                 print(f"续期按钮点击失败: {e}")
 
+            if not modal_button_clicked:
+                print("❌ 续期按钮没点上")
+                return False
             sb.sleep(5)
             sb.refresh()
             print("⏳ 等待新的过期时间...")
@@ -696,6 +710,7 @@ def run_one(proxy_server=''):
                             expiry_date=current_expiry or "（未获取到）"
                         )
                     )
+                    return False
 
         else:
             if countdown_text:
@@ -717,8 +732,10 @@ def run_one(proxy_server=''):
                         expiry_date=current_expiry or "（未获取到）"
                     )
                 )
+                return False
 
         print("🏁 脚本执行完毕")
+        return True
 
 def main():
     global EMAIL, PASSWORD
@@ -731,11 +748,15 @@ def main():
     node_mode = any(os.environ.get(f"NODE_LINK_{i}", "").strip() for i in range(1, 6))
     print(f"👥 共 {len(accounts)} 个账号,逐个保活")
     failures = 0
+    if len(accounts) != 5:
+        print(f"❌ 应有 5 个账号, 实际只读到 {len(accounts)} 个, Secrets 没填全")
+        failures += 5 - len(accounts)
     for pos, (i, EMAIL, PASSWORD) in enumerate(accounts, 1):
         proxy = os.environ.get(f"PROXY_{i}", "").strip()
         node_link = os.environ.get(f"NODE_LINK_{i}", "").strip()
         if node_mode and not node_link and not proxy:
             print(f"\n===== [{pos}/{len(accounts)}] 账号{i} 没填 NODE_LINK_{i}, 跳过(不直连) =====")
+            failures += 1
             continue
         proc = None
         if node_link:
@@ -745,15 +766,20 @@ def main():
                 print(f"❌ 节点{i}启动失败, 跳过这个账号: {type(e).__name__}: {str(e)[:300]}")
                 failures += 1
                 continue
-        print(f"\n===== [{pos}/{len(accounts)}] {EMAIL} 代理:{proxy or '直连'} =====")
+        print(f"\n===== [{pos}/{len(accounts)}] 账号{i} {mask_email(EMAIL)} 代理:{proxy or '直连'} =====")
         try:
-            run_one(proxy)
+            if run_one(proxy) is False:
+                failures += 1
         except Exception as e:
             print(f"❌ 该账号出错,继续下一个: {type(e).__name__}: {str(e)[:150]}")
             failures += 1
         finally:
             if proc:
                 proc.terminate()
+                try: proc.wait(timeout=5)
+                except Exception: proc.kill()
+            try: os.remove(os.path.join(os.getcwd(), f"xray_{i}.json"))
+            except OSError: pass
         if pos < len(accounts):
             time.sleep(random.uniform(5, 15))
     if failures:
